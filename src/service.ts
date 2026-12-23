@@ -4,6 +4,10 @@ import { moods } from "./lib/mood.js";
 
 type BulbStatus = "on" | "off";
 
+export const MAX_COLOR_TRANSITION_SECONDS = 30;
+export const MIN_COLOR_TRANSITION_INTERVAL_MS = 250;
+export const MAX_COLOR_TRANSITION_INTERVAL_MS = 5000;
+
 const parseBulbStatus = (message: Buffer): BulbStatus => {
   const response: unknown = JSON.parse(message.toString());
   if (typeof response !== "object" || response === null) {
@@ -235,6 +239,54 @@ export const runMood = async (moodName: string) => {
     await setColor(r, g, b, dimming);
     if (index < mood.colors.length - 1) {
       await sleep(mood.interval);
+    }
+  }
+};
+
+export const runColorTransition = async (
+  colors: readonly { r: number; g: number; b: number }[],
+  durationSeconds: number,
+  intervalMs = 1000,
+  dimming = 100,
+) => {
+  if (
+    !Number.isInteger(durationSeconds) ||
+    durationSeconds < 1 ||
+    durationSeconds > MAX_COLOR_TRANSITION_SECONDS
+  ) {
+    throw new RangeError(
+      `durationSeconds must be a whole number from 1 to ${MAX_COLOR_TRANSITION_SECONDS}`,
+    );
+  }
+  if (
+    !Number.isInteger(intervalMs) ||
+    intervalMs < MIN_COLOR_TRANSITION_INTERVAL_MS ||
+    intervalMs > MAX_COLOR_TRANSITION_INTERVAL_MS
+  ) {
+    throw new RangeError(
+      `intervalMs must be a whole number from ${MIN_COLOR_TRANSITION_INTERVAL_MS} to ${MAX_COLOR_TRANSITION_INTERVAL_MS}`,
+    );
+  }
+  if (
+    colors.length < 2 ||
+    colors.some(
+      ({ r, g, b }) =>
+        ![r, g, b].every(
+          (component) =>
+            Number.isInteger(component) && component >= 0 && component <= 255,
+        ),
+    )
+  ) {
+    throw new RangeError("colors must contain at least two valid RGB colors");
+  }
+
+  const endTime = Date.now() + durationSeconds * 1000;
+  for (let index = 0; Date.now() < endTime; index++) {
+    const { r, g, b } = colors[index % colors.length]!;
+    await setColor(r, g, b, dimming);
+    const remainingMs = endTime - Date.now();
+    if (remainingMs > 0) {
+      await sleep(Math.min(intervalMs, remainingMs));
     }
   }
 };
