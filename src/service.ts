@@ -1,8 +1,22 @@
 import dgram from "dgram";
-import ENV from "./lib/env.js";
+import "dotenv/config";
 import { moods } from "./lib/mood.js";
 
 type BulbStatus = "on" | "off";
+
+const getBulbAddress = () => {
+  const ip = process.env.BULB_IP || "10.141.37.210";
+  const port = Number(process.env.BULB_PORT || 38899);
+
+  if (!ip) {
+    throw new Error("BULB_IP must be configured");
+  }
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error("BULB_PORT must be an integer from 1 to 65535");
+  }
+
+  return { ip, port };
+};
 
 export const MAX_COLOR_TRANSITION_SECONDS = 30;
 export const MIN_COLOR_TRANSITION_INTERVAL_MS = 250;
@@ -45,6 +59,7 @@ const parseBulbStatus = (message: Buffer): BulbStatus => {
 };
 
 export const turnOnBulb = async () => {
+  const { ip, port } = getBulbAddress();
   const message = JSON.stringify({
     method: "setState",
     params: {
@@ -66,13 +81,14 @@ export const turnOnBulb = async () => {
   });
 
   try {
-    udpClient.send(message, ENV.BULB_PORT, ENV.BULB_IP);
+    udpClient.send(message, port, ip);
   } catch (error) {
     console.log("Error turning on the bulb:", error);
   }
 };
 
 export const turnOffBulb = async () => {
+  const { ip, port } = getBulbAddress();
   const message = JSON.stringify({
     method: "setState",
     params: {
@@ -94,13 +110,14 @@ export const turnOffBulb = async () => {
   });
 
   try {
-    udpClient.send(message, ENV.BULB_PORT, ENV.BULB_IP);
+    udpClient.send(message, port, ip);
   } catch (error) {
     console.log("Error turning off the bulb:", error);
   }
 };
 
 export const getStatus = (): Promise<BulbStatus> => {
+  const { ip, port } = getBulbAddress();
   const message = JSON.stringify({
     method: "getPilot",
     params: {},
@@ -141,7 +158,7 @@ export const getStatus = (): Promise<BulbStatus> => {
     udpClient.once("error", (error) => finish(error));
 
     try {
-      udpClient.send(message, ENV.BULB_PORT, ENV.BULB_IP, (error) => {
+      udpClient.send(message, port, ip, (error) => {
         if (error) {
           finish(error);
         }
@@ -169,6 +186,7 @@ export const setColor = async (
     throw new RangeError("dimming must be a whole number from 0 to 100");
   }
 
+  const { ip, port } = getBulbAddress();
   const message = JSON.stringify({
     method: "setPilot",
     params: { state: true, r, g, b, dimming },
@@ -194,7 +212,7 @@ export const setColor = async (
     console.log("UDP client closed");
   });
 
-  udpClient.send(message, ENV.BULB_PORT, ENV.BULB_IP);
+  udpClient.send(message, port, ip);
 };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -233,8 +251,7 @@ export const runMood = async (moodName: string) => {
     const [r, g, b] = mood.colors[index]!;
     const [minDimming, maxDimming] = mood.dimming;
     const dimming =
-      Math.floor(Math.random() * (maxDimming - minDimming + 1)) +
-      minDimming;
+      Math.floor(Math.random() * (maxDimming - minDimming + 1)) + minDimming;
 
     await setColor(r, g, b, dimming);
     if (index < mood.colors.length - 1) {
@@ -292,13 +309,14 @@ export const runColorTransition = async (
 };
 
 const sendMood = (r: number, g: number, b: number, dimming: number) => {
+  const { ip, port } = getBulbAddress();
   const message = JSON.stringify({
     method: "setPilot",
     params: { state: true, r, g, b, dimming },
   });
   const udpClient = dgram.createSocket("udp4");
 
-  udpClient.send(message, ENV.BULB_PORT, ENV.BULB_IP, (error) => {
+  udpClient.send(message, port, ip, (error) => {
     if (error) console.error("Could not set the mood:", error);
     udpClient.close();
   });

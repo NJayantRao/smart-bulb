@@ -1,5 +1,4 @@
 import type { Request, Response } from "express";
-import ENV from "./lib/env.js";
 import { createMcpExpressApp } from "@modelcontextprotocol/express";
 import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import { McpServer } from "@modelcontextprotocol/server";
@@ -7,7 +6,7 @@ import { registerBulbTools } from "./mcp-tools.js";
 import dotenv from "dotenv";
 dotenv.config();
 
-const PORT = ENV.PORT || 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const app = createMcpExpressApp({
   host: "0.0.0.0",
 });
