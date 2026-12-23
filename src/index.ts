@@ -4,6 +4,7 @@ import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import { McpServer } from "@modelcontextprotocol/server";
 import { registerBulbTools } from "./mcp-tools.js";
 import dotenv from "dotenv";
+import { router } from "./bulb.routes.js";
 dotenv.config();
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -21,6 +22,8 @@ app.get("/health", (_req: Request, res: Response) => {
 app.get("/", (_req: Request, res: Response) => {
   res.send("Hello from smart-bulb-mcp-server!");
 });
+
+app.use("/bulb", router);
 
 app.use("/mcp", async (req, res) => {
   const server = new McpServer({
