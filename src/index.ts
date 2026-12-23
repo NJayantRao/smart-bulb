@@ -1,29 +1,16 @@
-import {
-  turnOnBulb,
-  turnOffBulb,
-  getStatus,
-  setColor,
-  blinkColors,
-  romanticMode,
-  horrorMode,
-} from "./service.js";
+import express from "express";
+import ENV from "./lib/env.js";
+import { router } from "./bulb.routes.js";
 
-turnOffBulb()
+const app = express();
+const PORT = ENV.PORT || 3000;
 
-// getStatus()
-//   .then((status) => {
-//     console.log(`Current bulb status: ${status}`);
-//   })
-//   .catch((error) => {
-//     console.error(`Error getting bulb status: ${error}`);
-//   });
+app.get("/", (_req, res) => {
+  res.send("Hello, World!");
+});
 
-// turnOnBulb()
+app.use("/bulb", router);
 
-// setColor(243, 58, 106);
-
-// blinkColors();
-
-// romanticMode()
-
-// horrorMode()
+app.listen(PORT, () => {
+  console.log(`Server is running on port ${PORT}...`);
+});
