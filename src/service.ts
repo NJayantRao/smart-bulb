@@ -1,0 +1,273 @@
+import dgram from "dgram";
+import dotenv from "dotenv";
+
+dotenv.config();
+
+const bulbIP = process.env.BULB_IP!;
+const bulbPort = Number(process.env.BULB_PORT!);
+
+type BulbStatus = "on" | "off";
+
+const parseBulbStatus = (message: Buffer): BulbStatus => {
+  const response: unknown = JSON.parse(message.toString());
+  if (typeof response !== "object" || response === null) {
+    throw new Error("Invalid status response from bulb");
+  }
+
+  const responseObject = response as Record<string, unknown>;
+  const apiError = responseObject.error;
+  if (
+    typeof apiError === "object" &&
+    apiError !== null &&
+    "message" in apiError &&
+    typeof apiError.message === "string"
+  ) {
+    throw new Error(`Bulb API error: ${apiError.message}`);
+  }
+
+  const result = responseObject.result;
+  let state = responseObject.state;
+
+  if (typeof result === "object" && result !== null && "state" in result) {
+    state = (result as Record<string, unknown>).state;
+  } else if (typeof result === "boolean" || typeof result === "string") {
+    state = result;
+  }
+
+  if (state === true || state === "on") {
+    return "on";
+  }
+  if (state === false || state === "off") {
+    return "off";
+  }
+
+  throw new Error("Bulb status response did not contain an on/off state");
+};
+
+export const turnOnBulb = async () => {
+  const message = JSON.stringify({
+    method: "setState",
+    params: {
+      state: true,
+    },
+  });
+  const udpClient = dgram.createSocket("udp4");
+
+  udpClient.on("message", (msg) => {
+    console.log(`Received response from bulb: ${msg.toString()}`);
+    udpClient.close();
+  });
+  udpClient.on("error", (err) => {
+    console.error(`UDP client error: ${err}`);
+    udpClient.close();
+  });
+  udpClient.on("close", () => {
+    console.log("UDP client closed");
+  });
+
+  try {
+    udpClient.send(message, bulbPort, bulbIP);
+  } catch (error) {
+    console.log("Error turning on the bulb:", error);
+  }
+};
+
+export const turnOffBulb = async () => {
+  const message = JSON.stringify({
+    method: "setState",
+    params: {
+      state: false,
+    },
+  });
+  const udpClient = dgram.createSocket("udp4");
+
+  udpClient.on("message", (msg) => {
+    console.log(`Received response from bulb: ${msg.toString()}`);
+    udpClient.close();
+  });
+  udpClient.on("error", (err) => {
+    console.error(`UDP client error: ${err}`);
+    udpClient.close();
+  });
+  udpClient.on("close", () => {
+    console.log("UDP client closed");
+  });
+
+  try {
+    udpClient.send(message, bulbPort, bulbIP);
+  } catch (error) {
+    console.log("Error turning off the bulb:", error);
+  }
+};
+
+export const getStatus = (): Promise<BulbStatus> => {
+  const message = JSON.stringify({
+    method: "getPilot",
+    params: {},
+  });
+  const udpClient = dgram.createSocket("udp4");
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timeout = setTimeout(() => {
+      finish(new Error("Timed out waiting for bulb status"));
+    }, 3000);
+
+    const finish = (error?: Error, status?: BulbStatus) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      clearTimeout(timeout);
+      udpClient.close();
+      if (error) {
+        reject(error);
+      } else if (status) {
+        resolve(status);
+      }
+    };
+
+    udpClient.once("message", (response) => {
+      try {
+        finish(undefined, parseBulbStatus(response));
+      } catch (error) {
+        finish(
+          error instanceof Error
+            ? error
+            : new Error("Unable to parse bulb status response"),
+        );
+      }
+    });
+    udpClient.once("error", (error) => finish(error));
+
+    try {
+      udpClient.send(message, bulbPort, bulbIP, (error) => {
+        if (error) {
+          finish(error);
+        }
+      });
+    } catch (error) {
+      clearTimeout(timeout);
+      reject(error);
+    }
+  });
+};
+
+export const setColor = async (r: number, g: number, b: number) => {
+  const valid = [r, g, b].every(
+    (v) => Number.isInteger(v) && v >= 0 && v <= 255,
+  );
+  if (!valid) {
+    throw new RangeError("r, g and b must be whole numbers from 0 to 255");
+  }
+
+  const message = JSON.stringify({
+    method: "setPilot",
+    params: { state: true, r, g, b },
+  });
+  const udpClient = dgram.createSocket("udp4");
+
+  // close the socket if the bulb never replies
+  const timeout = setTimeout(() => {
+    console.error("Timed out waiting for bulb");
+    udpClient.close();
+  }, 3000);
+
+  udpClient.on("message", (msg) => {
+    console.log(`Received response from bulb: ${msg.toString()}`);
+    udpClient.close();
+  });
+  udpClient.on("error", (err) => {
+    console.error(`UDP client error: ${err}`);
+    udpClient.close();
+  });
+  udpClient.on("close", () => {
+    clearTimeout(timeout);
+    console.log("UDP client closed");
+  });
+
+  udpClient.send(message, bulbPort, bulbIP);
+};
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const colors: [number, number, number][] = [
+  [255, 0, 0], // red
+  [255, 127, 0], // orange
+  [255, 255, 0], // yellow
+  [0, 255, 0], // green
+  [0, 255, 255], // cyan
+  [0, 0, 255], // blue
+  [139, 0, 255], // violet
+  [255, 0, 255], // magenta
+];
+
+export const blinkColors = async (rounds = 3, delayMs = 2000) => {
+  for (let round = 0; round < rounds; round++) {
+    for (const [r, g, b] of colors) {
+      await setColor(r, g, b);
+      await sleep(delayMs);
+      await turnOffBulb();
+      await sleep(delayMs);
+    }
+  }
+};
+
+const sendMood = (r: number, g: number, b: number, dimming: number) => {
+  const message = JSON.stringify({
+    method: "setPilot",
+    params: { state: true, r, g, b, dimming },
+  });
+  const udpClient = dgram.createSocket("udp4");
+
+  udpClient.send(message, bulbPort, bulbIP, (error) => {
+    if (error) console.error("Could not set the mood:", error);
+    udpClient.close();
+  });
+};
+
+export const romanticMode = async (minutes = 30) => {
+  const shades: [number, number, number][] = [
+    [255, 0, 40], // deep rose
+    [255, 20, 0], // warm red
+    [255, 80, 10], // candle amber
+    [255, 40, 90], // soft pink
+  ];
+  const endTime = Date.now() + minutes * 60_000;
+
+  for (let step = 0; Date.now() < endTime; step++) {
+    const [r, g, b] = shades[Math.floor(step / 8) % shades.length]!;
+    const dimming = Math.round(35 + 15 * Math.sin((step * Math.PI) / 4));
+    sendMood(r, g, b, dimming); // brightness moves between 20 and 50
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+};
+
+export const horrorMode = async (minutes = 5) => {
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const random = (min: number, max: number) =>
+    Math.floor(Math.random() * (max - min + 1)) + min;
+  const endTime = Date.now() + minutes * 60_000;
+
+  while (Date.now() < endTime) {
+    const scare = Math.random();
+
+    if (scare < 0.6) {
+      // uneasy, sickly green glow
+      sendMood(40, 120, 30, random(10, 30));
+      await wait(random(600, 2000));
+    } else if (scare < 0.85) {
+      // sudden blackout
+      await turnOffBulb();
+      await wait(random(800, 3000));
+    } else {
+      // something is there...
+      sendMood(255, 0, 0, 100);
+      await wait(random(400, 900));
+      sendMood(60, 0, 80, 10); // fade into dark purple
+      await wait(random(1000, 2500));
+    }
+  }
+
+  await turnOffBulb();
+};
