@@ -7,7 +7,7 @@ import dotenv from "dotenv";
 import { router } from "./bulb.routes.js";
 dotenv.config();
 
-const PORT = Number(process.env.PORT) || 3000;
+const PORT = 3000;
 const app = createMcpExpressApp({
   host: "0.0.0.0",
 });

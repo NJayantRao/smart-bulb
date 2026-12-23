@@ -4,8 +4,8 @@ import { moods } from "./lib/mood.js";
 type BulbStatus = "on" | "off";
 
 const getBulbAddress = () => {
-  const ip = process.env.BULB_IP || "10.141.37.210";
-  const port = Number(process.env.BULB_PORT || 38899);
+  const ip = "10.141.37.210";
+  const port = Number(38899);
 
   if (!ip) {
     throw new Error("BULB_IP must be configured");
