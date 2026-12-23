@@ -4,6 +4,8 @@ import { createMcpExpressApp } from "@modelcontextprotocol/express";
 import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import { McpServer } from "@modelcontextprotocol/server";
 import { registerBulbTools } from "./mcp-tools.js";
+import dotenv from "dotenv";
+dotenv.config();
 
 const PORT = ENV.PORT || 3000;
 const app = createMcpExpressApp({
@@ -58,4 +60,3 @@ process.on("SIGTERM", () => {
   console.log("Received SIGTERM. Closing server...");
   httpServer.close();
 });
-
