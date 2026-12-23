@@ -1,16 +1,61 @@
-import express from "express";
+import type { Request, Response } from "express";
 import ENV from "./lib/env.js";
-import { router } from "./bulb.routes.js";
+import { createMcpExpressApp } from "@modelcontextprotocol/express";
+import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
+import { McpServer } from "@modelcontextprotocol/server";
+import { registerBulbTools } from "./mcp-tools.js";
 
-const app = express();
 const PORT = ENV.PORT || 3000;
-
-app.get("/", (_req, res) => {
-  res.send("Hello, World!");
+const app = createMcpExpressApp({
+  host: "0.0.0.0",
 });
 
-app.use("/bulb", router);
-
-app.listen(PORT, () => {
-  console.log(`Server is running on port ${PORT}...`);
+app.get("/health", (_req: Request, res: Response) => {
+  res.status(200).json({
+    status: "ok",
+    service: "smart-bulb-mcp-server",
+  });
 });
+
+app.get("/", (_req: Request, res: Response) => {
+  res.send("Hello from smart-bulb-mcp-server!");
+});
+
+app.use("/mcp", async (req, res) => {
+  const server = new McpServer({
+    name: "smart-bulb-mcp-server",
+    version: "1.0.0",
+  });
+
+  registerBulbTools(server);
+
+  const transport = new NodeStreamableHTTPServerTransport({
+    sessionIdGenerator: undefined,
+  });
+
+  try {
+    await server.connect(transport);
+    await transport.handleRequest(req, res, req.body);
+  } catch (error) {
+    console.error("MCP request error:", error);
+
+    if (!res.headersSent) {
+      res.status(500).json({ error: "Internal server error" });
+    }
+  }
+});
+
+const httpServer = app.listen(PORT, "0.0.0.0", () => {
+  console.log(`MCP server running on port ${PORT}`);
+});
+
+process.on("SIGINT", () => {
+  console.log("Received SIGINT. Closing server...");
+  httpServer.close();
+});
+
+process.on("SIGTERM", () => {
+  console.log("Received SIGTERM. Closing server...");
+  httpServer.close();
+});
+
