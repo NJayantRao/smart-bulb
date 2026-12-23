@@ -3,6 +3,7 @@ import { createMcpExpressApp } from "@modelcontextprotocol/express";
 import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import { McpServer } from "@modelcontextprotocol/server";
 import { registerBulbTools } from "./mcp-tools.js";
+import { getBulbAddress } from "./service.js";
 import dotenv from "dotenv";
 import { router } from "./bulb.routes.js";
 dotenv.config();
@@ -50,6 +51,8 @@ app.use("/mcp", async (req, res) => {
 });
 
 const httpServer = app.listen(PORT, "0.0.0.0", () => {
+  const { ip, port } = getBulbAddress();
+  console.log(`Bulb address: ${ip}:${port}`);
   console.log(`MCP server running on port ${PORT}`);
 });
 

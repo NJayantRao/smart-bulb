@@ -3,7 +3,7 @@ import { moods } from "./lib/mood.js";
 
 type BulbStatus = "on" | "off";
 
-const getBulbAddress = () => {
+export const getBulbAddress = () => {
   const ip = "10.141.37.210";
   const port = Number(38899);
 
