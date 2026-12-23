@@ -1,5 +1,4 @@
 import dgram from "dgram";
-import "dotenv/config";
 import { moods } from "./lib/mood.js";
 
 type BulbStatus = "on" | "off";
